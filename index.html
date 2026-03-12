@@ -1,0 +1,1302 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SIGSA — Sistema de Análisis de Causa Raíz Vial</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=IBM+Plex+Mono:wght@300;400;500&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0d12;
+    --surface: #111520;
+    --surface2: #161c2c;
+    --border: #1e2840;
+    --accent: #e84545;
+    --accent2: #f0a500;
+    --accent3: #00c9a7;
+    --text: #dde4f0;
+    --text-dim: #7a8aaa;
+    --text-muted: #3d4f72;
+    --veh: #4a9eff;
+    --con: #e84545;
+    --ent: #00c9a7;
+    --org: #f0a500;
+    --critical: #e84545;
+    --high: #f0a500;
+    --medium: #4a9eff;
+    --low: #00c9a7;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:'IBM Plex Sans',sans-serif;background:var(--bg);color:var(--text);min-height:100vh;overflow-x:hidden}
+  
+  /* GRID TEXTURE */
+  body::before{content:'';position:fixed;inset:0;background-image:linear-gradient(var(--border) 1px,transparent 1px),linear-gradient(90deg,var(--border) 1px,transparent 1px);background-size:40px 40px;opacity:.3;pointer-events:none;z-index:0}
+  
+  /* NAV */
+  nav{position:fixed;top:0;left:0;right:0;z-index:100;display:flex;align-items:center;justify-content:space-between;padding:0 2rem;height:60px;background:rgba(10,13,18,.92);backdrop-filter:blur(12px);border-bottom:1px solid var(--border)}
+  .nav-brand{font-family:'Syne',sans-serif;font-weight:800;font-size:1.1rem;letter-spacing:.05em;color:var(--text)}
+  .nav-brand span{color:var(--accent)}
+  .nav-tabs{display:flex;gap:.25rem}
+  .nav-tab{padding:.4rem .9rem;border:none;background:none;color:var(--text-dim);font-family:'IBM Plex Mono',monospace;font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;cursor:pointer;border-radius:4px;transition:all .2s}
+  .nav-tab:hover{color:var(--text);background:var(--surface)}
+  .nav-tab.active{color:var(--accent);background:rgba(232,69,69,.08);border:1px solid rgba(232,69,69,.2)}
+  .nav-status{display:flex;align-items:center;gap:.5rem;font-family:'IBM Plex Mono',monospace;font-size:.68rem;color:var(--text-dim)}
+  .dot{width:6px;height:6px;border-radius:50%;background:var(--accent3);animation:pulse 2s infinite}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+
+  /* LAYOUT */
+  main{padding-top:60px;min-height:100vh;position:relative;z-index:1}
+  .page{display:none;padding:2rem}
+  .page.active{display:block;animation:fadeIn .3s ease}
+  @keyframes fadeIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+  
+  /* PAGE HEADER */
+  .page-header{margin-bottom:2rem;padding-bottom:1.5rem;border-bottom:1px solid var(--border)}
+  .page-header-row{display:flex;align-items:flex-start;justify-content:space-between;gap:1rem}
+  .page-title{font-family:'Syne',sans-serif;font-size:1.8rem;font-weight:800;line-height:1.1}
+  .page-subtitle{color:var(--text-dim);font-size:.85rem;margin-top:.4rem;font-family:'IBM Plex Mono',monospace}
+  .tag{display:inline-flex;align-items:center;gap:.3rem;padding:.2rem .6rem;border-radius:3px;font-family:'IBM Plex Mono',monospace;font-size:.65rem;letter-spacing:.06em;text-transform:uppercase;font-weight:500}
+  .tag-red{background:rgba(232,69,69,.12);color:var(--accent);border:1px solid rgba(232,69,69,.25)}
+  .tag-gold{background:rgba(240,165,0,.12);color:var(--accent2);border:1px solid rgba(240,165,0,.25)}
+  .tag-teal{background:rgba(0,201,167,.12);color:var(--accent3);border:1px solid rgba(0,201,167,.25)}
+  .tag-blue{background:rgba(74,158,255,.12);color:var(--veh);border:1px solid rgba(74,158,255,.25)}
+
+  /* CARDS */
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:1.5rem}
+  .card-sm{padding:1rem}
+  .grid-4{display:grid;grid-template-columns:repeat(4,1fr);gap:1rem}
+  .grid-3{display:grid;grid-template-columns:repeat(3,1fr);gap:1rem}
+  .grid-2{display:grid;grid-template-columns:1fr 1fr;gap:1rem}
+  
+  /* KPI CARDS */
+  .kpi{display:flex;flex-direction:column;gap:.5rem}
+  .kpi-label{font-family:'IBM Plex Mono',monospace;font-size:.65rem;text-transform:uppercase;letter-spacing:.1em;color:var(--text-dim)}
+  .kpi-value{font-family:'Syne',sans-serif;font-size:2.4rem;font-weight:800;line-height:1}
+  .kpi-sub{font-size:.75rem;color:var(--text-dim)}
+  
+  /* FACTOR BARS */
+  .factor-bar{display:flex;align-items:center;gap:.75rem;margin-bottom:.6rem}
+  .factor-label{font-size:.75rem;width:90px;color:var(--text-dim);font-family:'IBM Plex Mono',monospace}
+  .bar-track{flex:1;height:6px;background:var(--border);border-radius:3px;overflow:hidden}
+  .bar-fill{height:100%;border-radius:3px;transition:width .8s cubic-bezier(.25,.46,.45,.94)}
+  .bar-val{font-family:'IBM Plex Mono',monospace;font-size:.7rem;width:30px;text-align:right}
+
+  /* TABLE */
+  table{width:100%;border-collapse:collapse;font-size:.82rem}
+  th{font-family:'IBM Plex Mono',monospace;font-size:.65rem;text-transform:uppercase;letter-spacing:.08em;color:var(--text-dim);text-align:left;padding:.6rem 1rem;border-bottom:1px solid var(--border)}
+  td{padding:.7rem 1rem;border-bottom:1px solid var(--border);color:var(--text)}
+  tr:hover td{background:rgba(255,255,255,.02)}
+  .badge{padding:.15rem .45rem;border-radius:3px;font-family:'IBM Plex Mono',monospace;font-size:.62rem;font-weight:500;letter-spacing:.04em}
+  .badge-red{background:rgba(232,69,69,.15);color:var(--accent)}
+  .badge-gold{background:rgba(240,165,0,.15);color:var(--accent2)}
+  .badge-teal{background:rgba(0,201,167,.15);color:var(--accent3)}
+  .badge-blue{background:rgba(74,158,255,.15);color:var(--veh)}
+
+  /* BUTTONS */
+  .btn{display:inline-flex;align-items:center;gap:.5rem;padding:.55rem 1.1rem;border-radius:5px;font-family:'IBM Plex Mono',monospace;font-size:.75rem;letter-spacing:.06em;font-weight:500;cursor:pointer;transition:all .2s;border:none;text-transform:uppercase}
+  .btn-primary{background:var(--accent);color:#fff}
+  .btn-primary:hover{background:#d43030;transform:translateY(-1px)}
+  .btn-ghost{background:transparent;color:var(--text-dim);border:1px solid var(--border)}
+  .btn-ghost:hover{color:var(--text);border-color:var(--text-muted)}
+  .btn-gold{background:var(--accent2);color:#000}
+  .btn-gold:hover{background:#d49000}
+  .btn-teal{background:var(--accent3);color:#000}
+  .btn-teal:hover{background:#00b096}
+
+  /* FORMS */
+  .form-group{margin-bottom:1.2rem}
+  .form-label{display:block;font-family:'IBM Plex Mono',monospace;font-size:.68rem;text-transform:uppercase;letter-spacing:.08em;color:var(--text-dim);margin-bottom:.5rem}
+  .form-input,.form-select,.form-textarea{width:100%;background:var(--bg);border:1px solid var(--border);border-radius:5px;padding:.6rem .8rem;color:var(--text);font-family:'IBM Plex Sans',sans-serif;font-size:.85rem;transition:border-color .2s}
+  .form-input:focus,.form-select:focus,.form-textarea:focus{outline:none;border-color:rgba(232,69,69,.5);box-shadow:0 0 0 3px rgba(232,69,69,.08)}
+  .form-select option{background:var(--surface)}
+  .form-textarea{resize:vertical;min-height:90px}
+  .form-grid{display:grid;grid-template-columns:1fr 1fr;gap:1rem}
+  .form-grid-3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:1rem}
+
+  /* CHECKLIST */
+  .check-group{background:var(--bg);border:1px solid var(--border);border-radius:6px;overflow:hidden;margin-bottom:.75rem}
+  .check-header{padding:.6rem 1rem;background:var(--surface);font-family:'IBM Plex Mono',monospace;font-size:.7rem;text-transform:uppercase;letter-spacing:.08em;display:flex;align-items:center;gap:.5rem}
+  .check-item{display:flex;align-items:center;gap:.75rem;padding:.55rem 1rem;border-top:1px solid var(--border);cursor:pointer;transition:background .15s}
+  .check-item:hover{background:rgba(255,255,255,.02)}
+  .check-item input[type=checkbox]{width:14px;height:14px;accent-color:var(--accent);cursor:pointer}
+  .check-item label{font-size:.82rem;cursor:pointer;flex:1}
+  .check-badge{font-family:'IBM Plex Mono',monospace;font-size:.6rem;padding:.1rem .35rem;border-radius:2px}
+
+  /* CAUSES GRID */
+  .causes-section{margin-bottom:1.5rem}
+  .causes-title{font-family:'IBM Plex Mono',monospace;font-size:.7rem;text-transform:uppercase;letter-spacing:.1em;margin-bottom:.75rem;display:flex;align-items:center;gap:.5rem}
+  .cause-item{background:var(--bg);border:1px solid var(--border);border-radius:5px;padding:.7rem 1rem;margin-bottom:.4rem;display:flex;align-items:flex-start;gap:.75rem;cursor:pointer;transition:all .2s}
+  .cause-item:hover{border-color:var(--border);background:rgba(255,255,255,.02)}
+  .cause-item.selected{border-color:rgba(232,69,69,.4);background:rgba(232,69,69,.05)}
+  .cause-item input[type=checkbox]{margin-top:2px;accent-color:var(--accent)}
+  .cause-code{font-family:'IBM Plex Mono',monospace;font-size:.7rem;width:35px;flex-shrink:0}
+  .cause-text{font-size:.8rem;line-height:1.4}
+  .cause-crit{font-family:'IBM Plex Mono',monospace;font-size:.6rem;margin-left:auto;flex-shrink:0}
+
+  /* ISHIKAWA */
+  .ishikawa-container{position:relative;width:100%;overflow-x:auto}
+  #ishikawaCanvas{display:block;margin:0 auto}
+
+  /* AI CHAT */
+  .chat-container{display:flex;flex-direction:column;height:calc(100vh - 180px);max-height:680px}
+  .chat-messages{flex:1;overflow-y:auto;padding:1rem;display:flex;flex-direction:column;gap:.75rem}
+  .chat-messages::-webkit-scrollbar{width:4px}
+  .chat-messages::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+  .msg{max-width:85%;padding:.75rem 1rem;border-radius:6px;font-size:.84rem;line-height:1.55}
+  .msg-user{align-self:flex-end;background:rgba(232,69,69,.12);border:1px solid rgba(232,69,69,.2);color:var(--text)}
+  .msg-ai{align-self:flex-start;background:var(--surface2);border:1px solid var(--border);color:var(--text)}
+  .msg-label{font-family:'IBM Plex Mono',monospace;font-size:.6rem;text-transform:uppercase;letter-spacing:.08em;color:var(--text-dim);margin-bottom:.4rem}
+  .chat-input-row{display:flex;gap:.5rem;padding:1rem;border-top:1px solid var(--border)}
+  .chat-input{flex:1;background:var(--bg);border:1px solid var(--border);border-radius:5px;padding:.6rem .8rem;color:var(--text);font-family:'IBM Plex Sans',sans-serif;font-size:.84rem;resize:none}
+  .chat-input:focus{outline:none;border-color:rgba(232,69,69,.4)}
+  .chat-send{padding:.6rem 1rem;background:var(--accent);color:#fff;border:none;border-radius:5px;cursor:pointer;font-family:'IBM Plex Mono',monospace;font-size:.7rem;text-transform:uppercase;transition:background .2s}
+  .chat-send:hover{background:#d43030}
+  .chat-send:disabled{background:var(--border);cursor:not-allowed}
+  .typing-dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--text-dim);animation:typing 1.4s infinite}
+  .typing-dot:nth-child(2){animation-delay:.2s}
+  .typing-dot:nth-child(3){animation-delay:.4s}
+  @keyframes typing{0%,80%,100%{transform:scale(1);opacity:.5}40%{transform:scale(1.3);opacity:1}}
+
+  /* QUICK PROMPTS */
+  .quick-prompts{display:flex;flex-wrap:wrap;gap:.4rem;padding:.5rem 1rem;border-bottom:1px solid var(--border)}
+  .qp{padding:.25rem .65rem;border:1px solid var(--border);background:transparent;color:var(--text-dim);font-family:'IBM Plex Mono',monospace;font-size:.63rem;border-radius:3px;cursor:pointer;transition:all .15s;text-align:left}
+  .qp:hover{color:var(--text);border-color:rgba(232,69,69,.3);background:rgba(232,69,69,.05)}
+
+  /* MODAL */
+  .modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:200;display:none;align-items:center;justify-content:center;backdrop-filter:blur(4px)}
+  .modal-overlay.open{display:flex}
+  .modal{background:var(--surface);border:1px solid var(--border);border-radius:10px;width:min(860px,95vw);max-height:90vh;overflow-y:auto;animation:modalIn .25s ease}
+  @keyframes modalIn{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:scale(1)}}
+  .modal-header{display:flex;align-items:center;justify-content:space-between;padding:1.25rem 1.5rem;border-bottom:1px solid var(--border)}
+  .modal-title{font-family:'Syne',sans-serif;font-weight:700;font-size:1.1rem}
+  .modal-close{background:none;border:1px solid var(--border);color:var(--text-dim);width:28px;height:28px;border-radius:4px;cursor:pointer;font-size:.9rem;transition:all .2s;display:flex;align-items:center;justify-content:center}
+  .modal-close:hover{color:var(--text);border-color:var(--accent)}
+  .modal-body{padding:1.5rem}
+  .modal-footer{padding:1rem 1.5rem;border-top:1px solid var(--border);display:flex;justify-content:flex-end;gap:.75rem}
+
+  /* STEP INDICATOR */
+  .steps{display:flex;align-items:center;gap:.25rem;margin-bottom:2rem}
+  .step{display:flex;align-items:center;gap:.5rem;font-family:'IBM Plex Mono',monospace;font-size:.68rem;text-transform:uppercase;letter-spacing:.06em;color:var(--text-muted)}
+  .step.active{color:var(--text)}
+  .step.done{color:var(--accent3)}
+  .step-num{width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:.65rem;border:1px solid currentColor;font-weight:600;flex-shrink:0}
+  .step-sep{width:24px;height:1px;background:var(--border)}
+  
+  /* RESULT PANEL */
+  .result-section{margin-bottom:1.5rem}
+  .result-title{font-family:'IBM Plex Mono',monospace;font-size:.7rem;text-transform:uppercase;letter-spacing:.1em;color:var(--text-dim);margin-bottom:.75rem;padding-bottom:.5rem;border-bottom:1px solid var(--border)}
+  
+  /* ALERT */
+  .alert{padding:.75rem 1rem;border-radius:5px;font-size:.82rem;margin-bottom:1rem;display:flex;gap:.75rem;align-items:flex-start}
+  .alert-red{background:rgba(232,69,69,.08);border:1px solid rgba(232,69,69,.2);color:var(--text)}
+  .alert-gold{background:rgba(240,165,0,.08);border:1px solid rgba(240,165,0,.2);color:var(--text)}
+  .alert-teal{background:rgba(0,201,167,.08);border:1px solid rgba(0,201,167,.2);color:var(--text)}
+  .alert-icon{font-size:1rem;flex-shrink:0;margin-top:1px}
+
+  /* LOADING */
+  .spinner{display:inline-block;width:14px;height:14px;border:2px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:spin .8s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+
+  /* SEPARATOR */
+  hr{border:none;border-top:1px solid var(--border);margin:1.5rem 0}
+
+  /* SCROLLBAR */
+  ::-webkit-scrollbar{width:6px;height:6px}
+  ::-webkit-scrollbar-track{background:var(--bg)}
+  ::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
+  ::-webkit-scrollbar-thumb:hover{background:var(--text-muted)}
+
+  .mb-1{margin-bottom:.5rem} .mb-2{margin-bottom:1rem} .mb-3{margin-bottom:1.5rem} .mb-4{margin-bottom:2rem}
+  .flex{display:flex} .items-center{align-items:center} .justify-between{justify-content:space-between} .gap-1{gap:.5rem} .gap-2{gap:1rem}
+  .text-dim{color:var(--text-dim)} .text-mono{font-family:'IBM Plex Mono',monospace} .text-sm{font-size:.82rem} .text-xs{font-size:.72rem}
+  .fw-bold{font-weight:600} .col-span-2{grid-column:span 2}
+  
+  /* VECO colors */
+  .c-veh{color:var(--veh)} .c-con{color:var(--con)} .c-ent{color:var(--ent)} .c-org{color:var(--org)}
+  .bg-veh{background:rgba(74,158,255,.1);border-color:rgba(74,158,255,.3)}
+  .bg-con{background:rgba(232,69,69,.1);border-color:rgba(232,69,69,.3)}
+  .bg-ent{background:rgba(0,201,167,.1);border-color:rgba(0,201,167,.3)}
+  .bg-org{background:rgba(240,165,0,.1);border-color:rgba(240,165,0,.3)}
+
+  /* INDEX GAUGE */
+  .gauge-row{display:flex;align-items:center;gap:1rem;margin-bottom:.75rem}
+  .gauge-factor{width:100px;font-family:'IBM Plex Mono',monospace;font-size:.72rem}
+  .gauge-track{flex:1;height:10px;background:var(--border);border-radius:5px;overflow:hidden;position:relative}
+  .gauge-fill{height:100%;border-radius:5px;transition:width 1s .2s cubic-bezier(.25,.46,.45,.94)}
+  .gauge-num{font-family:'Syne',sans-serif;font-weight:700;font-size:.95rem;min-width:40px;text-align:right}
+  
+  /* NORMAS */
+  .norma-card{background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:.9rem 1rem;margin-bottom:.6rem;display:flex;align-items:flex-start;gap:.75rem}
+  .norma-icon{font-size:1.2rem;flex-shrink:0;margin-top:2px}
+  .norma-code{font-family:'IBM Plex Mono',monospace;font-size:.72rem;color:var(--accent2);display:block;margin-bottom:.2rem}
+  .norma-title{font-size:.82rem;font-weight:500;margin-bottom:.2rem}
+  .norma-desc{font-size:.75rem;color:var(--text-dim);line-height:1.4}
+
+  /* PRINT */
+  @media print{
+    body::before{display:none}
+    nav{display:none}
+    .page{display:block!important;padding:1rem}
+    .btn,.modal-overlay{display:none!important}
+  }
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="nav-brand"><span>SIGSA</span> — Análisis de Causa Raíz Vial</div>
+  <div class="nav-tabs">
+    <button class="nav-tab active" onclick="goTo('dashboard')">Dashboard</button>
+    <button class="nav-tab" onclick="goTo('nuevo')">+ Nuevo Análisis</button>
+    <button class="nav-tab" onclick="goTo('resultados')">Resultados VECO</button>
+    <button class="nav-tab" onclick="goTo('ishikawa')">Ishikawa</button>
+    <button class="nav-tab" onclick="goTo('normativa')">Normativa IA</button>
+  </div>
+  <div class="nav-status"><div class="dot"></div>Sistema activo · v2.0</div>
+</nav>
+
+<main>
+
+<!-- ═══════════════════════════════════════════ DASHBOARD ═══ -->
+<div id="page-dashboard" class="page active">
+  <div class="page-header">
+    <div class="page-header-row">
+      <div>
+        <div class="page-title">Panel de Control <span class="tag tag-red" style="font-size:.7rem;vertical-align:middle;margin-left:.5rem">2 eventos activos</span></div>
+        <div class="page-subtitle">Sistema Integral de Gestión de Seguridad — Accidentes Viales</div>
+      </div>
+      <button class="btn btn-primary" onclick="goTo('nuevo')">＋ Nuevo análisis</button>
+    </div>
+  </div>
+  
+  <div class="grid-4 mb-3">
+    <div class="card kpi">
+      <div class="kpi-label">Análisis totales</div>
+      <div class="kpi-value" id="kpi-total">2</div>
+      <div class="kpi-sub">Feb 2026 · Base activa</div>
+    </div>
+    <div class="card kpi">
+      <div class="kpi-label">Fatalidades</div>
+      <div class="kpi-value" style="color:var(--accent)" id="kpi-fatal">2</div>
+      <div class="kpi-sub">Severidad crítica</div>
+    </div>
+    <div class="card kpi">
+      <div class="kpi-label">Causas identificadas</div>
+      <div class="kpi-value" style="color:var(--accent2)" id="kpi-causas">12</div>
+      <div class="kpi-sub">VECO 4 factores</div>
+    </div>
+    <div class="card kpi">
+      <div class="kpi-label">Índice promedio</div>
+      <div class="kpi-value" style="color:var(--con)" id="kpi-idx">166</div>
+      <div class="kpi-sub">Clasificación: Crítico</div>
+    </div>
+  </div>
+
+  <div class="grid-2 mb-3">
+    <div class="card">
+      <div class="result-title">Distribución de causas por factor VECO</div>
+      <div class="factor-bar">
+        <div class="factor-label c-org">Organización</div>
+        <div class="bar-track"><div class="bar-fill" style="width:45%;background:var(--org)"></div></div>
+        <div class="bar-val c-org">45%</div>
+      </div>
+      <div class="factor-bar">
+        <div class="factor-label c-con">Conductor</div>
+        <div class="bar-track"><div class="bar-fill" style="width:28%;background:var(--con)"></div></div>
+        <div class="bar-val c-con">28%</div>
+      </div>
+      <div class="factor-bar">
+        <div class="factor-label c-ent">Entorno</div>
+        <div class="bar-track"><div class="bar-fill" style="width:20%;background:var(--ent)"></div></div>
+        <div class="bar-val c-ent">20%</div>
+      </div>
+      <div class="factor-bar">
+        <div class="factor-label c-veh">Vehículo</div>
+        <div class="bar-track"><div class="bar-fill" style="width:17%;background:var(--veh)"></div></div>
+        <div class="bar-val c-veh">17%</div>
+      </div>
+      <div style="margin-top:1rem;padding:.75rem;background:rgba(240,165,0,.06);border:1px solid rgba(240,165,0,.15);border-radius:5px">
+        <div class="text-xs text-mono" style="color:var(--accent2)">⚠ Factor dominante: ORGANIZACIÓN</div>
+        <div class="text-sm" style="margin-top:.25rem;color:var(--text-dim)">Gestión sistémica deficiente como causa raíz estratégica en ambos eventos</div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="result-title">Registro de análisis activos</div>
+      <table>
+        <thead><tr>
+          <th>ID</th><th>Empresa</th><th>Siniestro</th><th>Severidad</th><th>Índice</th><th></th>
+        </tr></thead>
+        <tbody id="dashboard-table">
+          <tr>
+            <td class="text-mono text-xs">AN-230226</td>
+            <td class="text-sm">ASFCSAFC</td>
+            <td class="text-sm">Volcadura</td>
+            <td><span class="badge badge-red">Fatalidad</span></td>
+            <td class="text-mono fw-bold" style="color:var(--accent)">243</td>
+            <td><button class="btn btn-ghost" style="padding:.25rem .6rem;font-size:.6rem" onclick="loadAnalysis('AN-20260223-121908')">Ver</button></td>
+          </tr>
+          <tr>
+            <td class="text-mono text-xs">AN-240226</td>
+            <td class="text-sm">LA ESPERANZA</td>
+            <td class="text-sm">Volcadura</td>
+            <td><span class="badge badge-red">Fatalidad</span></td>
+            <td class="text-mono fw-bold" style="color:var(--accent)">90</td>
+            <td><button class="btn btn-ghost" style="padding:.25rem .6rem;font-size:.6rem" onclick="loadAnalysis('AN-20260224-081746')">Ver</button></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="alert alert-red">
+    <div class="alert-icon">🔴</div>
+    <div>
+      <div class="fw-bold text-sm mb-1">Patrón recurrente detectado — Requiere atención inmediata</div>
+      <div class="text-sm text-dim">Ambos eventos comparten <strong>E07 — Condiciones de tráfico no consideradas en la planeación</strong> y causas estratégicas en Organización. Se sugiere revisar el SGSVial corporativo.</div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════ NUEVO ANÁLISIS ═══ -->
+<div id="page-nuevo" class="page">
+  <div class="page-header">
+    <div class="page-header-row">
+      <div>
+        <div class="page-title">Nuevo Análisis de Causa Raíz</div>
+        <div class="page-subtitle">Metodología VECO — Vehículo · Conductor · Entorno · Organización</div>
+      </div>
+      <div class="flex gap-1">
+        <button class="btn btn-ghost" onclick="prevStep()">← Anterior</button>
+        <button class="btn btn-primary" onclick="nextStep()">Siguiente →</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="steps mb-3">
+    <div class="step active" id="step-1"><div class="step-num">1</div>Datos del evento</div>
+    <div class="step-sep"></div>
+    <div class="step" id="step-2"><div class="step-num">2</div>Recopilación evidencias</div>
+    <div class="step-sep"></div>
+    <div class="step" id="step-3"><div class="step-num">3</div>Selección causas raíz</div>
+    <div class="step-sep"></div>
+    <div class="step" id="step-4"><div class="step-num">4</div>Análisis IA + Resultados</div>
+  </div>
+
+  <!-- STEP 1 -->
+  <div id="step-panel-1" class="card">
+    <div class="result-title">Sección 1 — Datos generales del evento</div>
+    <div class="form-grid-3">
+      <div class="form-group">
+        <label class="form-label">Empresa / Razón social</label>
+        <input class="form-input" id="f-empresa" placeholder="Ej. Transportes La Esperanza S.A.">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Base operativa</label>
+        <input class="form-input" id="f-base" placeholder="Ej. BASE NORTE">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Tipo de operación</label>
+        <select class="form-select" id="f-operacion">
+          <option>Foráneo</option><option>Local</option><option>Distribución</option><option>Especializado</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Nombre del operador</label>
+        <input class="form-input" id="f-operador" placeholder="Nombre completo">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Edad del operador</label>
+        <input class="form-input" id="f-edad" type="number" placeholder="45">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Tipo de licencia</label>
+        <select class="form-select" id="f-licencia">
+          <option>Federal B</option><option>Federal C</option><option>Federal D</option><option>Federal E</option><option>Estatal</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Tipo de unidad</label>
+        <select class="form-select" id="f-unidad">
+          <option>Tractocamión</option><option>Camión unitario</option><option>Camioneta</option><option>Autobus</option><option>Remolque</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Tipo de siniestro</label>
+        <select class="form-select" id="f-siniestro">
+          <option>Volcadura</option><option>Colisión frontal</option><option>Colisión lateral</option><option>Atropellamiento</option><option>Caída de carga</option><option>Incendio</option><option>Otro</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Severidad</label>
+        <select class="form-select" id="f-severidad">
+          <option value="3">Fatalidad</option><option value="2">Incapacitante</option><option value="1">Sin lesiones</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Fecha del evento</label>
+        <input class="form-input" id="f-fecha" type="date">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Hora del evento</label>
+        <input class="form-input" id="f-hora" type="time">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Analista responsable</label>
+        <input class="form-input" id="f-analista" placeholder="Nombre y cargo">
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Descripción del evento</label>
+      <textarea class="form-textarea" id="f-descripcion" placeholder="Describa detalladamente las circunstancias del accidente: lugar, condiciones, secuencia de hechos..."></textarea>
+    </div>
+  </div>
+
+  <!-- STEP 2 -->
+  <div id="step-panel-2" class="card" style="display:none">
+    <div class="result-title">Sección 2 — Recopilación de evidencias y controles</div>
+    <div class="alert alert-gold mb-3">
+      <div class="alert-icon">📋</div>
+      <div class="text-sm">Marque los ítems donde la evidencia confirma la condición. Los ítems NO marcados se considerarán factores de riesgo contributivos.</div>
+    </div>
+    <div class="grid-2">
+      <div>
+        <div class="check-group">
+          <div class="check-header" style="color:var(--veh)">📄 Evidencia documental</div>
+          <div class="check-item"><input type="checkbox" id="ev-video"><label for="ev-video">Video del evento (dashcam / cámara)</label><span class="check-badge badge badge-blue">Doc</span></div>
+          <div class="check-item"><input type="checkbox" id="ev-gps"><label for="ev-gps">Registro GPS disponible</label><span class="check-badge badge badge-blue">Doc</span></div>
+          <div class="check-item"><input type="checkbox" id="ev-bitacora"><label for="ev-bitacora">Bitácora del operador</label><span class="check-badge badge badge-blue">Doc</span></div>
+          <div class="check-item"><input type="checkbox" id="ev-dictamen"><label for="ev-dictamen">Dictamen de autoridad (MP/Peritaje)</label><span class="check-badge badge badge-blue">Doc</span></div>
+          <div class="check-item"><input type="checkbox" id="ev-entrevista"><label for="ev-entrevista">Entrevista al operador</label><span class="check-badge badge badge-blue">Doc</span></div>
+          <div class="check-item"><input type="checkbox" id="ev-fotos"><label for="ev-fotos">Registro fotográfico del lugar</label><span class="check-badge badge badge-blue">Doc</span></div>
+        </div>
+        <div class="check-group">
+          <div class="check-header" style="color:var(--veh)">🚛 Vehículo</div>
+          <div class="check-item"><input type="checkbox" id="ev-historial"><label for="ev-historial">Historial de fallas disponible</label></div>
+          <div class="check-item"><input type="checkbox" id="ev-dispositivos"><label for="ev-dispositivos">Dispositivos de seguridad funcionales</label></div>
+          <div class="check-item"><input type="checkbox" id="ev-condmec"><label for="ev-condmec">Condiciones mecánicas adecuadas</label></div>
+          <div class="check-item"><input type="checkbox" id="ev-mantto"><label for="ev-mantto">Mantenimiento preventivo vigente</label></div>
+          <div class="check-item"><input type="checkbox" id="ev-mod"><label for="ev-mod">Sin modificaciones no autorizadas</label></div>
+          <div class="check-item"><input type="checkbox" id="ev-docto"><label for="ev-docto">Documentación vehicular vigente</label></div>
+        </div>
+        <div class="check-group">
+          <div class="check-header" style="color:var(--ent)">🛣️ Entorno</div>
+          <div class="check-item"><input type="checkbox" id="ev-seg"><label for="ev-seg">Condiciones de seguridad en la zona adecuadas</label></div>
+          <div class="check-item"><input type="checkbox" id="ev-ruta"><label for="ev-ruta">Ruta sin antecedentes de incidentes</label></div>
+          <div class="check-item"><input type="checkbox" id="ev-horario"><label for="ev-horario">Horario fuera de rango de riesgo</label></div>
+          <div class="check-item"><input type="checkbox" id="ev-clima"><label for="ev-clima">Condiciones climatológicas favorables</label></div>
+          <div class="check-item"><input type="checkbox" id="ev-infra"><label for="ev-infra">Infraestructura vial adecuada</label></div>
+          <div class="check-item"><input type="checkbox" id="ev-cambios"><label for="ev-cambios">Sin cambios recientes en la ruta</label></div>
+        </div>
+      </div>
+      <div>
+        <div class="check-group">
+          <div class="check-header" style="color:var(--con)">👤 Conductor</div>
+          <div class="check-item"><input type="checkbox" id="ev-hisacc"><label for="ev-hisacc">Sin historial de incidentes previos</label></div>
+          <div class="check-item"><input type="checkbox" id="ev-cap"><label for="ev-cap">Capacitación vigente acreditada</label></div>
+          <div class="check-item"><input type="checkbox" id="ev-exp"><label for="ev-exp">Experiencia documentada en la ruta</label></div>
+          <div class="check-item"><input type="checkbox" id="ev-jornada"><label for="ev-jornada">Cumplimiento de jornada (≤14h)</label></div>
+          <div class="check-item"><input type="checkbox" id="ev-eva"><label for="ev-eva">Evaluación médica psicofísica vigente</label></div>
+          <div class="check-item"><input type="checkbox" id="ev-prot"><label for="ev-prot">Uso correcto de protocolos de seguridad</label></div>
+        </div>
+        <div class="check-group">
+          <div class="check-header" style="color:var(--org)">🏢 Organización</div>
+          <div class="check-item"><input type="checkbox" id="ev-comunic"><label for="ev-comunic">Comunicación efectiva con el conductor</label></div>
+          <div class="check-item"><input type="checkbox" id="ev-protocolos"><label for="ev-protocolos">Protocolos de seguridad definidos</label></div>
+          <div class="check-item"><input type="checkbox" id="ev-superv"><label for="ev-superv">Supervisión activa de la operación</label></div>
+          <div class="check-item"><input type="checkbox" id="ev-proced"><label for="ev-proced">Procedimientos operativos documentados</label></div>
+          <div class="check-item"><input type="checkbox" id="ev-analisis"><label for="ev-analisis">Análisis previo de riesgos en la ruta</label></div>
+          <div class="check-item"><input type="checkbox" id="ev-gestion"><label for="ev-gestion">Gestión de incidentes y lecciones aprendidas</label></div>
+        </div>
+        <div style="margin-top:1rem;padding:1rem;background:var(--bg);border:1px solid var(--border);border-radius:6px">
+          <div class="result-title">Notas adicionales de evidencia</div>
+          <textarea class="form-textarea" id="f-notas-ev" placeholder="Observaciones relevantes sobre las evidencias recopiladas, condiciones del lugar, testimonios, etc."></textarea>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- STEP 3 -->
+  <div id="step-panel-3" class="card" style="display:none">
+    <div class="result-title">Sección 3 — Selección de causas raíz VECO</div>
+    <div class="alert alert-gold mb-3">
+      <div class="alert-icon">🎯</div>
+      <div class="text-sm">Seleccione las causas que aplican al evento basándose en la evidencia recopilada. Los índices se calcularán automáticamente según criticidad, nivel y severidad.</div>
+    </div>
+    <div class="grid-2">
+      <div>
+        <div class="causes-section">
+          <div class="causes-title c-veh">🚛 Factor Vehículo</div>
+          <div id="causas-v"></div>
+        </div>
+        <div class="causes-section">
+          <div class="causes-title c-ent">🛣️ Factor Entorno</div>
+          <div id="causas-e"></div>
+        </div>
+      </div>
+      <div>
+        <div class="causes-section">
+          <div class="causes-title c-con">👤 Factor Conductor</div>
+          <div id="causas-c"></div>
+        </div>
+        <div class="causes-section">
+          <div class="causes-title c-org">🏢 Factor Organización</div>
+          <div id="causas-o"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- STEP 4 -->
+  <div id="step-panel-4" class="card" style="display:none">
+    <div class="result-title">Sección 4 — Análisis con Inteligencia Artificial</div>
+    <div class="alert alert-teal mb-3">
+      <div class="alert-icon">🤖</div>
+      <div class="text-sm">El sistema analizará las causas seleccionadas, calculará los índices VECO y consultará la normativa oficial mexicana para generar recomendaciones específicas.</div>
+    </div>
+    <div id="ai-analysis-area">
+      <div style="text-align:center;padding:3rem;color:var(--text-dim)">
+        <div style="font-size:2.5rem;margin-bottom:1rem">⚡</div>
+        <div class="text-sm mb-2">Haz clic en el botón para iniciar el análisis con IA</div>
+        <button class="btn btn-primary" onclick="runAIAnalysis()">
+          <span id="ai-btn-text">Generar análisis completo</span>
+          <span id="ai-spinner" style="display:none" class="spinner"></span>
+        </button>
+      </div>
+    </div>
+    <div id="ai-results" style="display:none">
+      <hr>
+      <div class="grid-2 mb-3">
+        <div>
+          <div class="result-title">Índices VECO calculados</div>
+          <div id="indices-display"></div>
+        </div>
+        <div>
+          <div class="result-title">Clasificación del evento</div>
+          <div id="clasificacion-display"></div>
+        </div>
+      </div>
+      <hr>
+      <div class="result-title">Análisis IA — Normativa y recomendaciones</div>
+      <div id="ai-response" style="background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:1.25rem;font-size:.83rem;line-height:1.65;white-space:pre-wrap;color:var(--text)"></div>
+      <div class="flex justify-between mt-3" style="margin-top:1rem">
+        <button class="btn btn-ghost" onclick="goTo('ishikawa')">Ver Diagrama Ishikawa →</button>
+        <button class="btn btn-gold" onclick="saveAnalysis()">💾 Guardar análisis</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════ RESULTADOS ═══ -->
+<div id="page-resultados" class="page">
+  <div class="page-header">
+    <div class="page-header-row">
+      <div>
+        <div class="page-title">Resultados VECO</div>
+        <div class="page-subtitle">Índices, clasificaciones y causas raíz identificadas</div>
+      </div>
+      <select class="form-select" style="width:220px" id="sel-analisis" onchange="loadAnalysisResults()">
+        <option value="AN-20260223-121908">AN-230226 · ASFCSAFC</option>
+        <option value="AN-20260224-081746">AN-240226 · LA ESPERANZA</option>
+      </select>
+    </div>
+  </div>
+  <div id="results-content"></div>
+</div>
+
+<!-- ═══════════════════════════════════════════ ISHIKAWA ═══ -->
+<div id="page-ishikawa" class="page">
+  <div class="page-header">
+    <div class="page-header-row">
+      <div>
+        <div class="page-title">Diagrama de Ishikawa</div>
+        <div class="page-subtitle">Espina de pescado — Causas y efectos identificados</div>
+      </div>
+      <div class="flex gap-1">
+        <select class="form-select" style="width:220px" id="sel-ishi" onchange="drawIshikawa()">
+          <option value="AN-20260223-121908">AN-230226 · ASFCSAFC</option>
+          <option value="AN-20260224-081746">AN-240226 · LA ESPERANZA</option>
+        </select>
+        <button class="btn btn-ghost" onclick="window.print()">🖨 Imprimir</button>
+      </div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="ishikawa-container">
+      <canvas id="ishikawaCanvas" width="1100" height="500"></canvas>
+    </div>
+  </div>
+  <div class="card mt-3" style="margin-top:1rem" id="ishi-summary"></div>
+</div>
+
+<!-- ═══════════════════════════════════════════ NORMATIVA IA ═══ -->
+<div id="page-normativa" class="page">
+  <div class="page-header">
+    <div class="page-header-row">
+      <div>
+        <div class="page-title">Consulta de Normativa con IA</div>
+        <div class="page-subtitle">NOM · SCT · IMSS · Reglamento de Tránsito · ISO 39001 · NMX</div>
+      </div>
+      <span class="tag tag-teal">IA conectada</span>
+    </div>
+  </div>
+  <div class="grid-2">
+    <div class="card" style="padding:0;overflow:hidden;display:flex;flex-direction:column;height:calc(100vh - 180px);max-height:680px">
+      <div class="quick-prompts">
+        <div style="width:100%;font-family:'IBM Plex Mono',monospace;font-size:.6rem;text-transform:uppercase;letter-spacing:.08em;color:var(--text-muted);margin-bottom:.25rem">Consultas frecuentes:</div>
+        <button class="qp" onclick="sendQuickPrompt('¿Qué dice la NOM-087-SCT-2-2017 sobre tiempos de conducción y descanso?')">NOM-087 Jornadas</button>
+        <button class="qp" onclick="sendQuickPrompt('¿Cuáles son los requisitos de mantenimiento preventivo obligatorio para tractocamiones según la SCT?')">Mantenimiento SCT</button>
+        <button class="qp" onclick="sendQuickPrompt('¿Qué establece el Reglamento de Tránsito en Carreteras Federales sobre velocidades máximas?')">Velocidades máximas</button>
+        <button class="qp" onclick="sendQuickPrompt('¿Qué indicadores de seguridad vial exige la norma ISO 39001 a las organizaciones de transporte?')">ISO 39001 indicadores</button>
+        <button class="qp" onclick="sendQuickPrompt('¿Qué requisitos de aptitud médica debe cumplir un conductor de transporte de carga según la NOM?')">Aptitud médica conductores</button>
+        <button class="qp" onclick="sendQuickPrompt('¿Qué obligaciones tiene el patrón en caso de accidente de trabajo en ruta según la STPS y el IMSS?')">Obligaciones patrón accidente</button>
+        <button class="qp" onclick="sendQuickPrompt('¿Cómo debe documentarse un plan de acción correctiva tras un accidente fatal en transporte de carga?')">Plan de acción correctiva</button>
+        <button class="qp" onclick="sendQuickPrompt('¿Qué dice la NOM-011-SCT-2-2017 sobre la habilitación y certificación de operadores de autotransporte?')">NOM-011 Habilitación</button>
+      </div>
+      <div class="chat-messages" id="norma-messages">
+        <div class="msg msg-ai">
+          <div class="msg-label">SIGSA · IA Normativa</div>
+          Bienvenido al consultor de normativa. Puedo ayudarte a revisar:<br><br>
+          🔵 <strong>NOM-SCT</strong> — Normas de autotransporte federal<br>
+          🟡 <strong>ISO 39001</strong> — Sistemas de gestión de seguridad vial<br>
+          🔴 <strong>STPS / IMSS</strong> — Seguridad y salud en el trabajo<br>
+          🟢 <strong>Reglamentos</strong> — Tránsito en carreteras federales<br><br>
+          Usa las consultas frecuentes o escribe tu pregunta directamente.
+        </div>
+      </div>
+      <div class="chat-input-row">
+        <textarea class="chat-input" id="norma-input" rows="2" placeholder="Escribe tu consulta normativa..." onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendNormaMsg()}"></textarea>
+        <button class="chat-send" id="norma-send" onclick="sendNormaMsg()">Enviar</button>
+      </div>
+    </div>
+    <div>
+      <div class="card mb-2" style="margin-bottom:1rem">
+        <div class="result-title">Normativa clave en transporte de carga</div>
+        <div class="norma-card">
+          <div class="norma-icon">📋</div>
+          <div><span class="norma-code">NOM-087-SCT-2-2017</span><div class="norma-title">Tiempos de conducción y periodos de descanso</div><div class="norma-desc">Máx. 11h conducción, min. 8h descanso. Obligatorio para todo autotransporte federal.</div></div>
+        </div>
+        <div class="norma-card">
+          <div class="norma-icon">📋</div>
+          <div><span class="norma-code">NOM-011-SCT-2-2017</span><div class="norma-title">Habilitación y certificación de operadores</div><div class="norma-desc">Requisitos de capacitación, licencia y evaluación psicofísica para conductores.</div></div>
+        </div>
+        <div class="norma-card">
+          <div class="norma-icon">📋</div>
+          <div><span class="norma-code">NOM-068-SCT-2-2014</span><div class="norma-title">Requisitos mínimos del vehículo de autotransporte</div><div class="norma-desc">Condiciones técnicas y de seguridad para unidades en operación comercial.</div></div>
+        </div>
+        <div class="norma-card">
+          <div class="norma-icon">🌐</div>
+          <div><span class="norma-code">ISO 39001:2012</span><div class="norma-title">Sistema de gestión de seguridad vial (SGSV)</div><div class="norma-desc">Marco para reducir muertes y lesiones graves en vía mediante gestión organizacional.</div></div>
+        </div>
+        <div class="norma-card">
+          <div class="norma-icon">⚖️</div>
+          <div><span class="norma-code">RCTF — SCT</span><div class="norma-title">Reglamento de Tránsito en Carreteras Federales</div><div class="norma-desc">Velocidades, documentos, infracciones, obligaciones del conductor y transportista.</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+</main>
+
+<!-- ════════ JAVASCRIPT ════════ -->
+<script>
+// ─── DATA ───────────────────────────────────────────────────────────────────
+const CAT_CAUSAS = {
+  V:[
+    {cod:'V01',txt:'Mantenimiento preventivo no ejecutado conforme al programa',nivel:'Operativo',crit:5},
+    {cod:'V02',txt:'Detección tardía de fallas mecánicas críticas',nivel:'Operativo',crit:4},
+    {cod:'V03',txt:'Condiciones físicas inadecuadas de la unidad para la operación',nivel:'Operativo',crit:4},
+    {cod:'V04',txt:'Modificaciones no autorizadas que alteran el desempeño del vehículo',nivel:'Operativo',crit:3},
+    {cod:'V05',txt:'Inspecciones preoperativas inefectivas o inexistentes',nivel:'Operativo',crit:4},
+    {cod:'V06',txt:'Uso de refacciones no homologadas o de baja calidad',nivel:'Operativo',crit:4},
+    {cod:'V07',txt:'Vida útil del vehículo excedida sin control de riesgo',nivel:'Operativo',crit:5},
+    {cod:'V08',txt:'Historial de fallas recurrentes sin análisis de tendencia',nivel:'Operativo',crit:4},
+    {cod:'V09',txt:'Configuración del vehículo inadecuada para el tipo de operación',nivel:'Operativo',crit:3},
+    {cod:'V10',txt:'Sistema de frenado o seguridad activa con desempeño deficiente',nivel:'Operativo',crit:5},
+  ],
+  C:[
+    {cod:'C01',txt:'Ejecución inadecuada de maniobras durante la conducción',nivel:'Operativo',crit:3},
+    {cod:'C02',txt:'Control inadecuado de la velocidad durante la operación',nivel:'Operativo',crit:4},
+    {cod:'C03',txt:'Gestión inadecuada de la fatiga del conductor',nivel:'Operativo',crit:5},
+    {cod:'C04',txt:'Capacitación insuficiente para los riesgos específicos de la operación',nivel:'Contextual',crit:4},
+    {cod:'C05',txt:'Supervisión operativa insuficiente del desempeño del conductor',nivel:'Operativo',crit:4},
+    {cod:'C06',txt:'Evaluación médica o psicofísica inexistente o desactualizada',nivel:'Contextual',crit:4},
+    {cod:'C07',txt:'Inducción operativa deficiente para la ruta o unidad asignada',nivel:'Operativo',crit:3},
+    {cod:'C08',txt:'Criterios laxos en la selección y habilitación del operador',nivel:'Estratégico',crit:5},
+    {cod:'C09',txt:'Incumplimiento de procedimientos operativos sin detección o corrección',nivel:'Operativo',crit:4},
+    {cod:'C10',txt:'Comunicación inefectiva de instrucciones o cambios operativos',nivel:'Contextual',crit:3},
+  ],
+  E:[
+    {cod:'E01',txt:'Condiciones climáticas adversas no evaluadas previamente',nivel:'Contextual',crit:3},
+    {cod:'E02',txt:'Condiciones inseguras de la vía sin gestión de riesgo',nivel:'Contextual',crit:4},
+    {cod:'E03',txt:'Señalización vial insuficiente o inexistente en el tramo',nivel:'Contextual',crit:3},
+    {cod:'E04',txt:'Evaluación de riesgos de ruta inexistente o desactualizada',nivel:'Contextual',crit:5},
+    {cod:'E05',txt:'Cambios temporales en infraestructura no considerados',nivel:'Contextual',crit:3},
+    {cod:'E06',txt:'Tramos de alto riesgo recurrentes no identificados',nivel:'Contextual',crit:4},
+    {cod:'E07',txt:'Condiciones de tráfico no consideradas en la planeación',nivel:'Contextual',crit:3},
+    {cod:'E08',txt:'Rutas no autorizadas o fuera de estándar operativo',nivel:'Contextual',crit:4},
+    {cod:'E09',txt:'Interacción insegura con terceros en la vía',nivel:'Contextual',crit:3},
+  ],
+  O:[
+    {cod:'O01',txt:'Ausencia de un Sistema de Gestión de Seguridad Vial formal',nivel:'Estratégico',crit:5},
+    {cod:'O02',txt:'Falta de control sistemático del mantenimiento',nivel:'Estratégico',crit:5},
+    {cod:'O03',txt:'Programa de capacitación inexistente o sin seguimiento',nivel:'Estratégico',crit:4},
+    {cod:'O04',txt:'Procedimientos de habilitación de conductores deficientes',nivel:'Estratégico',crit:5},
+    {cod:'O05',txt:'Sistema de gestión de seguridad vial inexistente o inmaduro',nivel:'Estratégico',crit:5},
+    {cod:'O06',txt:'Indicadores de seguridad vial no definidos o no monitoreados',nivel:'Estratégico',crit:4},
+    {cod:'O07',txt:'Análisis de incidentes sin retroalimentación al sistema',nivel:'Estratégico',crit:4},
+    {cod:'O08',txt:'Gestión de riesgo de ruta no integrada al proceso operativo',nivel:'Estratégico',crit:5},
+    {cod:'O09',txt:'Cultura organizacional reactiva frente a la seguridad',nivel:'Estratégico',crit:5},
+    {cod:'O10',txt:'Falta de recursos asignados a la seguridad vial',nivel:'Estratégico',crit:4},
+  ]
+};
+
+const NIVEL_VAL = {Operativo:1, Contextual:2, Estratégico:3};
+const SEVERIDAD_VAL = {Fatalidad:3, Incapacitante:2, 'Sin lesiones':1};
+
+const BD_ANALYSIS = {
+  'AN-20260223-121908': {
+    id:'AN-20260223-121908', empresa:'ASFCSAFC', base:'SACSACAS', operacion:'Foráneo',
+    operador:'SADCSADFC', edad:45, licencia:'Federal B', unidad:'Tractocamión',
+    siniestro:'Volcadura', severidad:'Fatalidad', fecha:'23/02/2026', hora:'12:19',
+    causas:[
+      {factor:'Vehículo',cod:'V03',txt:'Condiciones físicas inadecuadas de la unidad para la operación',nivel:'Operativo',crit:4},
+      {factor:'Conductor',cod:'C03',txt:'Gestión inadecuada de la fatiga del conductor',nivel:'Operativo',crit:5},
+      {factor:'Conductor',cod:'C08',txt:'Criterios laxos en la selección y habilitación del operador',nivel:'Estratégico',crit:5},
+      {factor:'Entorno',cod:'E03',txt:'Señalización vial insuficiente o inexistente en el tramo',nivel:'Contextual',crit:3},
+      {factor:'Entorno',cod:'E07',txt:'Condiciones de tráfico no consideradas en la planeación',nivel:'Contextual',crit:3},
+      {factor:'Organización',cod:'O02',txt:'Falta de control sistemático del mantenimiento',nivel:'Estratégico',crit:5},
+      {factor:'Organización',cod:'O05',txt:'Sistema de gestión de seguridad vial inexistente o inmaduro',nivel:'Estratégico',crit:5},
+      {factor:'Organización',cod:'O09',txt:'Cultura organizacional reactiva frente a la seguridad',nivel:'Estratégico',crit:5},
+    ]
+  },
+  'AN-20260224-081746': {
+    id:'AN-20260224-081746', empresa:'TRANSPORTES LA ESPERANZA', base:'BASE', operacion:'Foráneo',
+    operador:'MIGIEL RMZ', edad:65, licencia:'Federal B', unidad:'Tractocamión',
+    siniestro:'Volcadura', severidad:'Fatalidad', fecha:'24/02/2026', hora:'08:17',
+    causas:[
+      {factor:'Vehículo',cod:'V05',txt:'Inspecciones preoperativas inefectivas o inexistentes',nivel:'Operativo',crit:4},
+      {factor:'Conductor',cod:'C06',txt:'Evaluación médica o psicofísica inexistente o desactualizada',nivel:'Contextual',crit:4},
+      {factor:'Entorno',cod:'E07',txt:'Condiciones de tráfico no consideradas en la planeación',nivel:'Contextual',crit:3},
+      {factor:'Organización',cod:'O06',txt:'Indicadores de seguridad vial no definidos o no monitoreados',nivel:'Estratégico',crit:4},
+    ]
+  }
+};
+
+let currentStep = 1;
+let selectedCausas = [];
+let currentAnalysis = null;
+
+// ─── NAVIGATION ─────────────────────────────────────────────────────────────
+function goTo(page) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
+  document.getElementById('page-' + page).classList.add('active');
+  const tabs = ['dashboard','nuevo','resultados','ishikawa','normativa'];
+  const idx = tabs.indexOf(page);
+  document.querySelectorAll('.nav-tab')[idx].classList.add('active');
+  if (page === 'resultados') loadAnalysisResults();
+  if (page === 'ishikawa') setTimeout(drawIshikawa, 100);
+}
+
+// ─── STEP NAVIGATION ────────────────────────────────────────────────────────
+function updateSteps() {
+  for (let i = 1; i <= 4; i++) {
+    const el = document.getElementById('step-'+i);
+    el.className = 'step ' + (i < currentStep ? 'done' : i === currentStep ? 'active' : '');
+    document.getElementById('step-panel-'+i).style.display = i === currentStep ? 'block' : 'none';
+  }
+  if (currentStep === 3) renderCausas();
+}
+
+function nextStep() {
+  if (currentStep < 4) { currentStep++; updateSteps(); }
+  if (currentStep === 4) {
+    document.getElementById('ai-analysis-area').style.display = 'block';
+    document.getElementById('ai-results').style.display = 'none';
+  }
+}
+
+function prevStep() {
+  if (currentStep > 1) { currentStep--; updateSteps(); }
+}
+
+// ─── RENDER CAUSAS ──────────────────────────────────────────────────────────
+function renderCausas() {
+  ['V','C','E','O'].forEach(f => {
+    const cont = document.getElementById('causas-'+f.toLowerCase());
+    cont.innerHTML = '';
+    CAT_CAUSAS[f].forEach(c => {
+      const checked = selectedCausas.includes(c.cod);
+      const critColor = c.crit >= 5 ? 'var(--accent)' : c.crit >= 4 ? 'var(--accent2)' : 'var(--veh)';
+      cont.innerHTML += `
+        <div class="cause-item ${checked?'selected':''}" onclick="toggleCausa('${c.cod}',this)">
+          <input type="checkbox" ${checked?'checked':''} onclick="event.stopPropagation();toggleCausa('${c.cod}',this.closest('.cause-item'))">
+          <div style="flex:1">
+            <span class="cause-code text-mono text-xs" style="color:${critColor}">${c.cod}</span>
+            <span class="cause-text">${c.txt}</span>
+          </div>
+          <span class="cause-crit" style="color:${critColor}">●${c.crit}</span>
+        </div>`;
+    });
+  });
+}
+
+function toggleCausa(cod, el) {
+  const idx = selectedCausas.indexOf(cod);
+  if (idx > -1) { selectedCausas.splice(idx, 1); el.classList.remove('selected'); }
+  else { selectedCausas.push(cod); el.classList.add('selected'); }
+  el.querySelector('input').checked = el.classList.contains('selected');
+}
+
+// ─── CALCULATE VECO INDICES ──────────────────────────────────────────────────
+function calcIndices(causas, severidadStr) {
+  const sevVal = SEVERIDAD_VAL[severidadStr] || 1;
+  const factors = {Vehículo:[],Conductor:[],Entorno:[],Organización:[]};
+  causas.forEach(c => {
+    const allC = Object.values(CAT_CAUSAS).flat().find(x => x.cod === c.cod || x.cod === c);
+    if (!allC) return;
+    const fMap = {V:'Vehículo',C:'Conductor',E:'Entorno',O:'Organización'};
+    const factor = c.factor || fMap[allC.cod[0]];
+    const crit = allC.crit;
+    const nivel = allC.nivel;
+    const nivelVal = NIVEL_VAL[nivel] || 1;
+    const idxCausa = crit * nivelVal * sevVal;
+    if (factors[factor]) factors[factor].push(idxCausa);
+  });
+  const idxFactor = {};
+  let total = 1;
+  Object.entries(factors).forEach(([f, arr]) => {
+    idxFactor[f] = arr.reduce((s,v) => s+v, 0);
+    if (idxFactor[f] > 0) total += idxFactor[f];
+  });
+  const idxTotal = Object.values(idxFactor).reduce((s,v) => s+v, 0);
+  const clasificacion = idxTotal >= 200 ? 'Crítico' : idxTotal >= 100 ? 'Alto' : idxTotal >= 50 ? 'Medio' : 'Bajo';
+  return {factors: idxFactor, total: idxTotal, clasificacion};
+}
+
+// ─── AI ANALYSIS ─────────────────────────────────────────────────────────────
+async function runAIAnalysis() {
+  const empresa = document.getElementById('f-empresa').value || 'No especificada';
+  const siniestro = document.getElementById('f-siniestro').value;
+  const severidad = document.getElementById('f-severidad').options[document.getElementById('f-severidad').selectedIndex].text;
+  const descripcion = document.getElementById('f-descripcion').value || '';
+  const operador = document.getElementById('f-operador').value || '';
+  const edad = document.getElementById('f-edad').value || '';
+  const unidad = document.getElementById('f-unidad').value;
+  
+  if (selectedCausas.length === 0) {
+    alert('Por favor selecciona al menos una causa raíz en el paso 3 antes de generar el análisis.');
+    return;
+  }
+  
+  const causasObjs = selectedCausas.map(cod => {
+    return Object.values(CAT_CAUSAS).flat().find(x => x.cod === cod);
+  }).filter(Boolean);
+  
+  const indices = calcIndices(causasObjs.map(c => ({cod:c.cod, factor:{V:'Vehículo',C:'Conductor',E:'Entorno',O:'Organización'}[c.cod[0]]})), severidad);
+  
+  document.getElementById('ai-btn-text').textContent = 'Analizando...';
+  document.getElementById('ai-spinner').style.display = 'inline-block';
+  document.querySelector('[onclick="runAIAnalysis()"]').disabled = true;
+
+  // Show indices immediately
+  renderIndices(indices, causasObjs, severidad);
+  document.getElementById('ai-results').style.display = 'block';
+  document.getElementById('ai-analysis-area').style.display = 'none';
+
+  const causasText = causasObjs.map(c => `- [${c.cod}] ${c.txt} (Nivel: ${c.nivel}, Criticidad: ${c.crit}/5)`).join('\n');
+
+  const prompt = `Eres un experto en seguridad vial para empresas de autotransporte de carga en México. Analiza el siguiente accidente vial y genera un reporte técnico ejecutivo.
+
+DATOS DEL EVENTO:
+- Empresa: ${empresa}
+- Tipo de siniestro: ${siniestro}
+- Severidad: ${severidad}
+- Operador: ${operador} (${edad} años)
+- Unidad: ${unidad}
+- Descripción: ${descripcion || 'No proporcionada'}
+
+CAUSAS RAÍZ IDENTIFICADAS (Metodología VECO):
+${causasText}
+
+ÍNDICES VECO CALCULADOS:
+- Vehículo: ${indices.factors['Vehículo'] || 0}
+- Conductor: ${indices.factors['Conductor'] || 0}
+- Entorno: ${indices.factors['Entorno'] || 0}
+- Organización: ${indices.factors['Organización'] || 0}
+- Índice Total: ${indices.total}
+- Clasificación: ${indices.clasificacion}
+
+Genera un análisis estructurado con estas secciones:
+
+1. RESUMEN EJECUTIVO (2-3 líneas sobre el evento y su gravedad)
+
+2. ANÁLISIS DE CAUSAS RAÍZ CRÍTICAS (prioriza las causas de mayor índice y explica su interrelación)
+
+3. NORMATIVA APLICABLE (menciona específicamente las normas mexicanas que se incumplen, ej: NOM-087-SCT-2-2017, NOM-011-SCT-2-2017, NOM-068-SCT-2-2014, Reglamento de Tránsito en Carreteras Federales, ISO 39001)
+
+4. PLAN DE ACCIÓN CORRECTIVA (mínimo 5 acciones específicas, indicando responsable y plazo sugerido)
+
+5. MEDIDAS PREVENTIVAS SISTÉMICAS (recomendaciones para el SGSVial de la organización)
+
+Sé específico, técnico y orientado a la acción. Usa los códigos de causa (V01, C03, etc.) en tu análisis.`;
+
+  try {
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({
+        model:'claude-sonnet-4-20250514',
+        max_tokens:1000,
+        messages:[{role:'user', content: prompt}]
+      })
+    });
+    const data = await res.json();
+    const text = data.content?.find(b => b.type==='text')?.text || 'No se pudo obtener respuesta.';
+    document.getElementById('ai-response').textContent = text;
+  } catch(e) {
+    document.getElementById('ai-response').textContent = '⚠ Error de conexión con la IA. Por favor verifica tu conexión e intenta nuevamente.\n\n' + e.message;
+  }
+  
+  document.getElementById('ai-btn-text').textContent = 'Generar análisis completo';
+  document.getElementById('ai-spinner').style.display = 'none';
+  document.querySelector('[onclick="runAIAnalysis()"]').disabled = false;
+}
+
+function renderIndices(indices, causasObjs, severidad) {
+  const maxIdx = Math.max(...Object.values(indices.factors), 1);
+  const colors = {Vehículo:'var(--veh)',Conductor:'var(--con)',Entorno:'var(--ent)',Organización:'var(--org)'};
+  let html = '';
+  Object.entries(indices.factors).forEach(([f, val]) => {
+    const pct = Math.min(100, (val / maxIdx) * 100);
+    html += `<div class="gauge-row">
+      <div class="gauge-factor" style="color:${colors[f]}">${f}</div>
+      <div class="gauge-track"><div class="gauge-fill" style="width:${pct}%;background:${colors[f]}"></div></div>
+      <div class="gauge-num" style="color:${colors[f]}">${val}</div>
+    </div>`;
+  });
+  document.getElementById('indices-display').innerHTML = html + `
+    <div style="padding:.75rem;background:var(--bg);border:1px solid var(--border);border-radius:5px;margin-top:.75rem">
+      <div class="text-xs text-mono text-dim">ÍNDICE TOTAL VECO</div>
+      <div style="font-family:'Syne',sans-serif;font-size:2rem;font-weight:800;color:var(--accent)">${indices.total}</div>
+    </div>`;
+  
+  const clsColor = {Crítico:'var(--accent)',Alto:'var(--accent2)',Medio:'var(--veh)',Bajo:'var(--accent3)'}[indices.clasificacion];
+  const clsDesc = {
+    Crítico:'Requiere intervención inmediata y revisión sistémica urgente del SGSVial.',
+    Alto:'Requiere acciones correctivas en el corto plazo (< 30 días).',
+    Medio:'Requiere plan de mejora en mediano plazo (30-90 días).',
+    Bajo:'Seguimiento preventivo y mejora continua.'
+  }[indices.clasificacion];
+  
+  document.getElementById('clasificacion-display').innerHTML = `
+    <div style="text-align:center;padding:1.5rem;background:rgba(232,69,69,.05);border:1px solid rgba(232,69,69,.15);border-radius:8px">
+      <div style="font-family:'Syne',sans-serif;font-size:2.5rem;font-weight:800;color:${clsColor}">${indices.clasificacion.toUpperCase()}</div>
+      <div class="text-sm text-dim" style="margin-top:.5rem">${clsDesc}</div>
+    </div>
+    <div style="margin-top:1rem">
+      <div class="result-title">Causas seleccionadas (${causasObjs.length})</div>
+      ${causasObjs.map(c => `<div style="display:flex;gap:.5rem;align-items:center;padding:.35rem 0;border-bottom:1px solid var(--border)"><span class="text-mono text-xs" style="color:var(--accent2);width:35px">${c.cod}</span><span class="text-xs" style="flex:1">${c.txt}</span></div>`).join('')}
+    </div>`;
+}
+
+// ─── LOAD STORED ANALYSIS ─────────────────────────────────────────────────────
+function loadAnalysis(id) {
+  currentAnalysis = BD_ANALYSIS[id];
+  goTo('resultados');
+  document.getElementById('sel-analisis').value = id;
+  loadAnalysisResults();
+}
+
+function loadAnalysisResults() {
+  const id = document.getElementById('sel-analisis').value;
+  const analysis = BD_ANALYSIS[id];
+  if (!analysis) return;
+  currentAnalysis = analysis;
+  
+  const indices = calcIndices(analysis.causas, analysis.severidad);
+  const colors = {Vehículo:'var(--veh)',Conductor:'var(--con)',Entorno:'var(--ent)',Organización:'var(--org)'};
+  const maxIdx = Math.max(...Object.values(indices.factors), 1);
+  
+  const clsColor = {Crítico:'var(--accent)',Alto:'var(--accent2)',Medio:'var(--veh)',Bajo:'var(--accent3)'}[indices.clasificacion];
+
+  let html = `
+    <div class="grid-4 mb-3">
+      <div class="card kpi">
+        <div class="kpi-label">Empresa</div>
+        <div style="font-family:'Syne',sans-serif;font-size:1rem;font-weight:700">${analysis.empresa}</div>
+        <div class="kpi-sub">${analysis.siniestro} · ${analysis.fecha}</div>
+      </div>
+      <div class="card kpi">
+        <div class="kpi-label">Severidad</div>
+        <div class="kpi-value" style="color:var(--accent);font-size:1.2rem">${analysis.severidad}</div>
+        <div class="kpi-sub">${analysis.unidad} · ${analysis.operacion}</div>
+      </div>
+      <div class="card kpi">
+        <div class="kpi-label">Índice VECO</div>
+        <div class="kpi-value" style="color:${clsColor}">${indices.total}</div>
+        <div class="kpi-sub">${analysis.causas.length} causas raíz</div>
+      </div>
+      <div class="card kpi">
+        <div class="kpi-label">Clasificación</div>
+        <div class="kpi-value" style="color:${clsColor};font-size:1.3rem">${indices.clasificacion}</div>
+        <div class="kpi-sub">Índice total: ${indices.total}</div>
+      </div>
+    </div>
+    <div class="grid-2 mb-3">
+      <div class="card">
+        <div class="result-title">Índices por factor VECO</div>`;
+  
+  Object.entries(indices.factors).forEach(([f, val]) => {
+    const pct = Math.min(100, (val / maxIdx) * 100);
+    html += `<div class="gauge-row">
+      <div class="gauge-factor" style="color:${colors[f]}">${f}</div>
+      <div class="gauge-track"><div class="gauge-fill" style="width:${pct}%;background:${colors[f]}"></div></div>
+      <div class="gauge-num" style="color:${colors[f]}">${val}</div>
+    </div>`;
+  });
+  
+  html += `</div><div class="card">
+    <div class="result-title">Causas raíz identificadas</div>
+    <table><thead><tr><th>Código</th><th>Causa</th><th>Factor</th><th>Nivel</th><th>Crit.</th><th>Índice</th></tr></thead><tbody>`;
+  
+  analysis.causas.forEach(c => {
+    const allC = Object.values(CAT_CAUSAS).flat().find(x => x.cod === c.cod);
+    const crit = allC ? allC.crit : c.crit || 3;
+    const nivel = allC ? allC.nivel : c.nivel || 'Operativo';
+    const sevVal = SEVERIDAD_VAL[analysis.severidad] || 1;
+    const nivelVal = NIVEL_VAL[nivel] || 1;
+    const idxC = crit * nivelVal * sevVal;
+    const fColor = {Vehículo:'blue',Conductor:'red',Entorno:'teal',Organización:'gold'}[c.factor];
+    html += `<tr>
+      <td class="text-mono text-xs">${c.cod}</td>
+      <td class="text-xs">${c.txt}</td>
+      <td><span class="badge badge-${fColor}">${c.factor}</span></td>
+      <td class="text-xs text-dim">${nivel}</td>
+      <td class="text-mono fw-bold" style="color:${crit>=5?'var(--accent)':crit>=4?'var(--accent2)':'var(--veh)'}">${crit}</td>
+      <td class="text-mono fw-bold">${idxC}</td>
+    </tr>`;
+  });
+  
+  html += `</tbody></table></div></div>`;
+  html += `<div class="flex gap-1" style="margin-top:.5rem">
+    <button class="btn btn-ghost" onclick="document.getElementById('sel-ishi').value='${id}';goTo('ishikawa')">Ver Diagrama Ishikawa →</button>
+    <button class="btn btn-teal" onclick="openNormConsult('${analysis.siniestro}','${analysis.causas.map(c=>c.cod).join(',')}')">🤖 Consultar normativa aplicable</button>
+  </div>`;
+  
+  document.getElementById('results-content').innerHTML = html;
+}
+
+// ─── ISHIKAWA DIAGRAM ────────────────────────────────────────────────────────
+function drawIshikawa() {
+  const id = document.getElementById('sel-ishi').value;
+  const analysis = BD_ANALYSIS[id];
+  if (!analysis) return;
+  
+  const canvas = document.getElementById('ishikawaCanvas');
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  
+  ctx.clearRect(0,0,W,H);
+  ctx.fillStyle = '#0a0d12';
+  ctx.fillRect(0,0,W,H);
+  
+  // Grid
+  ctx.strokeStyle = '#1e2840'; ctx.lineWidth = .5;
+  for(let x=0;x<W;x+=40){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke()}
+  for(let y=0;y<H;y+=40){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke()}
+  
+  // Main spine
+  const spineY = H/2, headX = W-80, tailX = 80;
+  ctx.strokeStyle = '#dde4f0'; ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.moveTo(tailX, spineY); ctx.lineTo(headX, spineY); ctx.stroke();
+  
+  // Arrow head
+  ctx.fillStyle = '#dde4f0';
+  ctx.beginPath(); ctx.moveTo(headX,spineY); ctx.lineTo(headX-15,spineY-10); ctx.lineTo(headX-15,spineY+10); ctx.closePath(); ctx.fill();
+  
+  // Effect box
+  ctx.fillStyle = '#e84545';
+  ctx.beginPath(); ctx.roundRect(headX-2, spineY-30, 80, 60, 4); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.font = 'bold 11px IBM Plex Mono';
+  ctx.textAlign = 'center';
+  ctx.fillText('ACCIDENTE', headX+38, spineY-8);
+  ctx.fillText(analysis.siniestro.toUpperCase(), headX+38, spineY+8);
+  ctx.fillText(analysis.severidad.toUpperCase(), headX+38, spineY+22);
+  
+  // Groups: top-left, top-right, bottom-left, bottom-right
+  const vCausas = analysis.causas.filter(c => c.factor==='Vehículo');
+  const cCausas = analysis.causas.filter(c => c.factor==='Conductor');
+  const eCausas = analysis.causas.filter(c => c.factor==='Entorno');
+  const oCausas = analysis.causas.filter(c => c.factor==='Organización');
+  
+  const groups = [
+    {label:'VEHÍCULO', color:'#4a9eff', causas:vCausas, x:220, y:spineY, side:'top'},
+    {label:'CONDUCTOR', color:'#e84545', causas:cCausas, x:460, y:spineY, side:'top'},
+    {label:'ENTORNO', color:'#00c9a7', causas:eCausas, x:220, y:spineY, side:'bottom'},
+    {label:'ORGANIZACIÓN', color:'#f0a500', causas:oCausas, x:460, y:spineY, side:'bottom'},
+  ];
+  
+  groups.forEach(g => {
+    const isTop = g.side === 'top';
+    const branchLen = 110;
+    const branchY = isTop ? g.y - branchLen : g.y + branchLen;
+    
+    // Branch line
+    ctx.strokeStyle = g.color; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(g.x, branchY); ctx.lineTo(g.x+60, g.y); ctx.stroke();
+    
+    // Label
+    ctx.fillStyle = g.color; ctx.font = 'bold 11px Syne, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(g.label, g.x, isTop ? branchY-12 : branchY+20);
+    
+    // Cause lines
+    g.causas.forEach((c, i) => {
+      const cx = g.x - 20 + i*15 - (g.causas.length-1)*7;
+      const subY = isTop ? branchY - 25 : branchY + 25;
+      ctx.strokeStyle = g.color; ctx.lineWidth = 1; ctx.setLineDash([3,3]);
+      ctx.beginPath(); ctx.moveTo(cx+10, subY); ctx.lineTo(g.x+(i-g.causas.length/2)*8+60, g.y); ctx.stroke();
+      ctx.setLineDash([]);
+      
+      // Cause label
+      const lineX = g.x - 60 + i*70;
+      const lineYStart = isTop ? branchY-30 : branchY+30;
+      ctx.fillStyle = '#7a8aaa'; ctx.font = '9px IBM Plex Mono';
+      ctx.textAlign = 'center';
+      const words = c.txt.split(' ');
+      const line1 = '['+c.cod+']';
+      const line2 = words.slice(0,3).join(' ');
+      const line3 = words.slice(3,6).join(' ');
+      ctx.fillStyle = g.color;
+      ctx.fillText(line1, lineX, lineYStart + (isTop?-30:30));
+      ctx.fillStyle = '#7a8aaa';
+      ctx.fillText(line2, lineX, lineYStart + (isTop?-18:42));
+      if(line3) ctx.fillText(line3, lineX, lineYStart + (isTop?-8:52));
+    });
+  });
+  
+  // ID Label
+  ctx.fillStyle = '#3d4f72'; ctx.font = '10px IBM Plex Mono';
+  ctx.textAlign = 'left';
+  ctx.fillText('ID: ' + analysis.id + ' · ' + analysis.empresa + ' · ' + analysis.fecha, 20, H-15);
+  
+  // Summary below
+  const indices = calcIndices(analysis.causas, analysis.severidad);
+  const clsColor = {Crítico:'#e84545',Alto:'#f0a500',Medio:'#4a9eff',Bajo:'#00c9a7'}[indices.clasificacion];
+  
+  document.getElementById('ishi-summary').innerHTML = `
+    <div class="flex items-center justify-between">
+      <div>
+        <div class="result-title">Resumen ejecutivo — ${analysis.id}</div>
+        <div class="text-sm">El análisis muestra predominio del factor <strong style="color:var(--org)">Organización</strong> como principal contribuyente. 
+        Se identificaron <strong>${analysis.causas.length} causas raíz</strong> con índice total VECO de <strong style="color:${clsColor}">${indices.total}</strong> — clasificación: <strong style="color:${clsColor}">${indices.clasificacion}</strong>.</div>
+      </div>
+      <div class="flex gap-1">
+        ${['Vehículo','Conductor','Entorno','Organización'].map(f => {
+          const col = {Vehículo:'var(--veh)',Conductor:'var(--con)',Entorno:'var(--ent)',Organización:'var(--org)'}[f];
+          return `<div style="text-align:center;padding:.5rem .75rem;background:var(--bg);border:1px solid var(--border);border-radius:5px;min-width:70px">
+            <div class="text-xs text-mono" style="color:${col}">${f.substring(0,3).toUpperCase()}</div>
+            <div style="font-family:'Syne',sans-serif;font-weight:700;color:${col}">${indices.factors[f]||0}</div>
+          </div>`;
+        }).join('')}
+      </div>
+    </div>`;
+}
+
+// ─── NORMATIVA CHAT ───────────────────────────────────────────────────────────
+const normaHistory = [];
+
+function sendQuickPrompt(txt) {
+  document.getElementById('norma-input').value = txt;
+  sendNormaMsg();
+}
+
+async function sendNormaMsg() {
+  const input = document.getElementById('norma-input');
+  const msg = input.value.trim();
+  if (!msg) return;
+  
+  input.value = '';
+  addMsg('norma-messages', msg, 'user');
+  normaHistory.push({role:'user', content: msg});
+  
+  const sendBtn = document.getElementById('norma-send');
+  sendBtn.disabled = true;
+  sendBtn.textContent = '...';
+  
+  const typingId = 'typing-' + Date.now();
+  const messagesDiv = document.getElementById('norma-messages');
+  messagesDiv.innerHTML += `<div id="${typingId}" class="msg msg-ai"><div class="msg-label">SIGSA · IA</div><span class="typing-dot"></span><span class="typing-dot"></span><span class="typing-dot"></span></div>`;
+  messagesDiv.scrollTop = messagesDiv.scrollHeight;
+  
+  try {
+    const systemPrompt = `Eres un experto en normativa de seguridad vial para autotransporte en México. 
+Conoces perfectamente: NOM-087-SCT-2-2017, NOM-011-SCT-2-2017, NOM-068-SCT-2-2014, NOM-012-SCT-2-2017, 
+Reglamento de Tránsito en Carreteras y Puentes de Jurisdicción Federal, 
+ISO 39001:2012, NMX-SAST-IMNC-2015, Ley de Caminos Puentes y Autotransporte Federal, 
+Reglamento de Autotransporte Federal, normativa STPS, IMSS.
+Responde de forma técnica, específica y práctica. Cita los artículos o cláusulas específicas cuando sea posible.
+Usa formato claro con secciones. Responde en español.`;
+    
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({
+        model:'claude-sonnet-4-20250514',
+        max_tokens:1000,
+        system: systemPrompt,
+        messages: normaHistory
+      })
+    });
+    const data = await res.json();
+    const text = data.content?.find(b => b.type==='text')?.text || 'No se pudo obtener respuesta.';
+    normaHistory.push({role:'assistant', content: text});
+    document.getElementById(typingId).remove();
+    addMsg('norma-messages', text, 'ai');
+  } catch(e) {
+    document.getElementById(typingId).remove();
+    addMsg('norma-messages', '⚠ Error de conexión. Verifica tu conexión a internet.', 'ai');
+  }
+  
+  sendBtn.disabled = false;
+  sendBtn.textContent = 'Enviar';
+}
+
+function addMsg(containerId, text, type) {
+  const div = document.getElementById(containerId);
+  const msgDiv = document.createElement('div');
+  msgDiv.className = `msg msg-${type}`;
+  if (type === 'ai') {
+    msgDiv.innerHTML = `<div class="msg-label">SIGSA · IA Normativa</div>${text.replace(/\n/g,'<br>').replace(/\*\*(.*?)\*\*/g,'<strong>$1</strong>')}`;
+  } else {
+    msgDiv.textContent = text;
+  }
+  div.appendChild(msgDiv);
+  div.scrollTop = div.scrollHeight;
+}
+
+function openNormConsult(siniestro, causas) {
+  goTo('normativa');
+  const prompt = `Tengo un accidente de tipo "${siniestro}" en una empresa de autotransporte. Las causas raíz identificadas son: ${causas}. ¿Qué normativa específica aplica a este caso y qué obligaciones tiene la empresa?`;
+  setTimeout(() => {
+    document.getElementById('norma-input').value = prompt;
+    sendNormaMsg();
+  }, 300);
+}
+
+function saveAnalysis() {
+  alert('✅ Análisis guardado en la base de datos del sistema.\n\nEn una versión con backend, aquí se guardaría en la BD y se generaría el PDF del reporte.');
+}
+
+// ─── INIT ────────────────────────────────────────────────────────────────────
+document.addEventListener('DOMContentLoaded', () => {
+  // Set today's date
+  const today = new Date().toISOString().split('T')[0];
+  document.getElementById('f-fecha').value = today;
+  loadAnalysisResults();
+});
+</script>
+</body>
+</html>
